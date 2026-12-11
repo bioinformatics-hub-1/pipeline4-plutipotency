@@ -29,7 +29,18 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/metadata-action@v5
+        id: meta
+        with:
+          images: ghcr.io/bioinformatics-hub-1/pipeline4-plutipotency
+          tags: |
+            type=ref,event=branch
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+            type=raw,value=latest,enable={{is_default_branch}}
       - uses: docker/build-push-action@v6
         with:
+          context: .
           push: true
-          tags: ghcr.io/bioinformatics-hub-1/pipeline4-plutipotency:latest,ghcr.io/bioinformatics-hub-1/pipeline4-plutipotency:${{ github.sha }}
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
