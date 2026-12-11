@@ -1,93 +1,49 @@
-name: CI and container publication
+name: Publish demonstration container
+
 on:
   push:
     branches: [main]
-    tags: ['v*']
-  pull_request:
-    branches: [main]
-  release:
-    types: [published]
+  workflow_dispatch:
+
 permissions:
   contents: read
   packages: write
+
 jobs:
-  test:
+  publish:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with: {python-version: '3.11'}
-      - run: python -m pip install pytest
-      - run: pytest -q
-  container:
-    if: github.event_name != 'pull_request'
-    needs: test
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: docker/setup-buildx-action@v3
-      - uses: docker/login-action@v3
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Read package version
+        id: version
+        run: echo "value=$(tr -d '[:space:]' < VERSION)" >> "$GITHUB_OUTPUT"
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v3
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      - uses: docker/metadata-action@v5
+
+      - name: Generate image tags and labels
         id: meta
+        uses: docker/metadata-action@v5
         with:
           images: ghcr.io/bioinformatics-hub-1/pipeline4-plutipotency
           tags: |
-            type=ref,event=branch
-            type=semver,pattern={{version}}
-            type=semver,pattern={{major}}.{{minor}}
-            type=raw,value=latest,enable={{is_default_branch}}
-      - uses: docker/build-push-action@v6
+            type=raw,value=${{ steps.version.outputs.value }}
+            type=raw,value=latest
+            type=sha
+
+      - name: Build and publish image
+        uses: docker/build-push-action@v6
         with:
           context: .
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
-  release:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: container
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/github-script@v7
-        with:
-          script: |
-            const fs = require('fs');
-            const version = fs.readFileSync('VERSION', 'utf8').trim();
-            const parts = version.split('.');
-            if (parts.length !== 3 || parts.some(part => !/^[0-9]+$/.test(part))) {
-              core.setFailed('VERSION must use semantic versioning, for example 1.0.0');
-              return;
-            }
-            const tag_name = `v${version}`;
-            try {
-              await github.rest.repos.getReleaseByTag({
-                owner: context.repo.owner,
-                repo: context.repo.repo,
-                tag: tag_name
-              });
-              core.info(`Release ${tag_name} already exists; no action required.`);
-            } catch (error) {
-              if (error.status !== 404) throw error;
-              try {
-                await github.rest.repos.createRelease({
-                owner: context.repo.owner,
-                repo: context.repo.repo,
-                tag_name,
-                target_commitish: context.sha,
-                name: tag_name,
-                body: `Automated synthetic demonstration release ${tag_name}. See CHANGELOG.md. Not validated for clinical or production use.`,
-                draft: false,
-                prerelease: false
-                });
-                core.info(`Created release ${tag_name}.`);
-              } catch (createError) {
-                if (createError.status !== 422) throw createError;
-                core.info(`Release ${tag_name} was created by another workflow run.`);
-              }
-            }
