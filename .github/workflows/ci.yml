@@ -27,9 +27,9 @@ jobs:
       - uses: docker/login-action@v3
         with:
           registry: ghcr.io
-          username: 4{{ github.actor }}
-          password: 4{{ secrets.GITHUB_TOKEN }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
       - uses: docker/build-push-action@v6
         with:
           push: true
-          tags: ghcr.io/bioinformatics-hub-1/pipeline4-plutipotency:latest,ghcr.io/bioinformatics-hub-1/pipeline4-plutipotency:4{{ github.sha }}
+          tags: ghcr.io/bioinformatics-hub-1/pipeline4-plutipotency:latest,ghcr.io/bioinformatics-hub-1/pipeline4-plutipotency:${{ github.sha }}
